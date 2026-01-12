@@ -496,7 +496,23 @@ where
         .get_payment_intent()
         .metadata
         .as_ref()
-        .and_then(|metadata| metadata.peek().clone().parse_value::<hyperswitch_domain_models::payments::GuestCustomer>("guest_customer").ok());
+        .and_then(|metadata| {
+            logger::debug!("Payment metadata: {:?}", metadata.peek());
+            metadata.peek()
+                .get("guest_customer")
+                .cloned()
+                .and_then(|guest_customer_value| {
+                    logger::debug!("Extracted guest_customer value: {:?}", guest_customer_value);
+                    serde_json::from_value::<hyperswitch_domain_models::payments::GuestCustomer>(guest_customer_value)
+                        .map_err(|err| {
+                            logger::error!("Failed to parse guest_customer: {:?}", err);
+                            err
+                        })
+                        .ok()
+                })
+        });
+
+    logger::debug!("Parsed guest_customer: {:?}", guest_customer);
 
     let router_data = connector_service_decider(
         state,
@@ -5053,7 +5069,9 @@ where
         )
         .await?;
 
+    logger::debug!("Before add_guest_customer - router_data.customer_id: {:?}", router_data.customer_id);
     payment_data.add_guest_customer(&mut router_data, &guest_customer)?;
+    logger::debug!("After add_guest_customer - router_data.customer_id: {:?}", router_data.customer_id);
 
     // Extract previous gateway from payment data
     let previous_gateway = extract_gateway_system_from_payment_intent(payment_data);

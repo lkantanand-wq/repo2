@@ -124,9 +124,15 @@ impl
         >,
         guest_customer: &Option<hyperswitch_domain_models::payments::GuestCustomer>,
     ) -> RouterResult<()> {
+        logger::debug!("add_guest_customer called with: {:?}", guest_customer);
         if let Some(guest_customer_data) = guest_customer {
+            logger::debug!("Setting customer_id to: {:?}", guest_customer_data.customer_id);
             router_data.customer_id = Some(guest_customer_data.customer_id.clone());
             router_data.request.customer_id = Some(guest_customer_data.customer_id.clone());
+            logger::debug!("Updated router_data.customer_id: {:?}, router_data.request.customer_id: {:?}", 
+                router_data.customer_id, router_data.request.customer_id);
+        } else {
+            logger::debug!("No guest_customer provided, skipping customer_id assignment");
         }
         Ok(())
     }
