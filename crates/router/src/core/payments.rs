@@ -265,10 +265,10 @@ where
                 )
                 .await?;
 
-            let router_data = decide_unified_connector_service_call(
+            let call_connector_service_response = decide_unified_connector_service_call(
                 state,
                 req_state.clone(),
-                &platform,
+                platform.get_processor(),
                 connector_data.connector_data.clone(),
                 &operation,
                 &mut payment_data,
@@ -284,8 +284,30 @@ where
                 req.should_return_raw_response(),
                 mca_type_details,
                 router_data,
-                updated_customer,
                 tokenization_action,
+            )
+            .await?;
+
+            // Update customer at provider level before update_trackers
+            operation
+                .to_domain()?
+                .update_customer(
+                    state,
+                    platform.get_provider(),
+                    customer.clone(),
+                    updated_customer,
+                )
+                .await?;
+
+            let (router_data, _mca_type_details) = complete_connector_service(
+                state,
+                platform.get_processor(),
+                &operation,
+                &mut payment_data,
+                &customer,
+                profile,
+                req.should_return_raw_response(),
+                call_connector_service_response,
             )
             .await?;
 
@@ -334,10 +356,10 @@ where
                 )
                 .await?;
 
-            let router_data = decide_unified_connector_service_call(
+            let call_connector_service_response = decide_unified_connector_service_call(
                 state,
                 req_state.clone(),
-                &platform,
+                platform.get_processor(),
                 connector_data.connector_data.clone(),
                 &operation,
                 &mut payment_data,
@@ -353,8 +375,30 @@ where
                 req.should_return_raw_response(),
                 mca_type_details,
                 router_data,
-                updated_customer,
                 tokenization_action,
+            )
+            .await?;
+
+            // Update customer at provider level before update_trackers
+            operation
+                .to_domain()?
+                .update_customer(
+                    state,
+                    platform.get_provider(),
+                    customer.clone(),
+                    updated_customer,
+                )
+                .await?;
+
+            let (router_data, _mca_type_details) = complete_connector_service(
+                state,
+                platform.get_processor(),
+                &operation,
+                &mut payment_data,
+                &customer,
+                profile,
+                req.should_return_raw_response(),
+                call_connector_service_response,
             )
             .await?;
 
@@ -846,29 +890,52 @@ where
                         )
                         .await?;
 
-                    let (router_data, mca) = decide_unified_connector_service_call(
+                    let (updated_customer, call_connector_service_response) =
+                        decide_unified_connector_service_call(
+                            state,
+                            req_state.clone(),
+                            platform.get_processor(),
+                            connector.connector_data.clone(),
+                            &operation,
+                            &mut payment_data,
+                            &customer,
+                            call_connector_action.clone(),
+                            shadow_ucs_call_connector_action.clone(),
+                            &validate_result,
+                            schedule_time,
+                            header_payload.clone(),
+                            #[cfg(feature = "frm")]
+                            frm_info.as_ref().and_then(|fi| fi.suggested_action),
+                            #[cfg(not(feature = "frm"))]
+                            None,
+                            &business_profile,
+                            false,
+                            merchant_connector_account,
+                            router_data,
+                            tokenization_action,
+                        )
+                        .await?;
+
+                    // Update customer at provider level before update_trackers
+                    operation
+                        .to_domain()?
+                        .update_customer(
+                            state,
+                            platform.get_provider(),
+                            customer.clone(),
+                            updated_customer,
+                        )
+                        .await?;
+
+                    let (router_data, mca) = complete_connector_service(
                         state,
-                        req_state.clone(),
-                        platform,
-                        connector.connector_data.clone(),
+                        platform.get_processor(),
                         &operation,
                         &mut payment_data,
                         &customer,
-                        call_connector_action.clone(),
-                        shadow_ucs_call_connector_action.clone(),
-                        &validate_result,
-                        schedule_time,
-                        header_payload.clone(),
-                        #[cfg(feature = "frm")]
-                        frm_info.as_ref().and_then(|fi| fi.suggested_action),
-                        #[cfg(not(feature = "frm"))]
-                        None,
                         &business_profile,
-                        false,
                         <Req as Authenticate>::should_return_raw_response(&req),
-                        merchant_connector_account,
-                        router_data,
-                        tokenization_action,
+                        call_connector_service_response,
                     )
                     .await?;
 
@@ -911,7 +978,7 @@ where
                     if should_trigger_post_processing_flows {
                         complete_postprocessing_steps_if_required(
                             state,
-                            platform,
+                            platform.get_processor(),
                             &customer,
                             &mca,
                             &connector.connector_data,
@@ -979,29 +1046,52 @@ where
                         )
                         .await?;
 
-                    let (router_data, mca) = decide_unified_connector_service_call(
+                    let (updated_customer, call_connector_service_response) =
+                        decide_unified_connector_service_call(
+                            state,
+                            req_state.clone(),
+                            platform.get_processor(),
+                            connector_data.clone(),
+                            &operation,
+                            &mut payment_data,
+                            &customer,
+                            call_connector_action.clone(),
+                            shadow_ucs_call_connector_action,
+                            &validate_result,
+                            schedule_time,
+                            header_payload.clone(),
+                            #[cfg(feature = "frm")]
+                            frm_info.as_ref().and_then(|fi| fi.suggested_action),
+                            #[cfg(not(feature = "frm"))]
+                            None,
+                            &business_profile,
+                            false,
+                            merchant_connector_account,
+                            router_data,
+                            tokenization_action,
+                        )
+                        .await?;
+
+                    // Update customer at provider level before update_trackers
+                    operation
+                        .to_domain()?
+                        .update_customer(
+                            state,
+                            platform.get_provider(),
+                            customer.clone(),
+                            updated_customer,
+                        )
+                        .await?;
+
+                    let (router_data, mca) = complete_connector_service(
                         state,
-                        req_state.clone(),
-                        platform,
-                        connector_data.clone(),
+                        platform.get_processor(),
                         &operation,
                         &mut payment_data,
                         &customer,
-                        call_connector_action.clone(),
-                        shadow_ucs_call_connector_action,
-                        &validate_result,
-                        schedule_time,
-                        header_payload.clone(),
-                        #[cfg(feature = "frm")]
-                        frm_info.as_ref().and_then(|fi| fi.suggested_action),
-                        #[cfg(not(feature = "frm"))]
-                        None,
                         &business_profile,
-                        false,
                         <Req as Authenticate>::should_return_raw_response(&req),
-                        merchant_connector_account,
-                        router_data,
-                        tokenization_action,
+                        call_connector_service_response,
                     )
                     .await?;
 
@@ -1078,7 +1168,7 @@ where
                     if should_trigger_post_processing_flows {
                         complete_postprocessing_steps_if_required(
                             state,
-                            platform,
+                            platform.get_processor(),
                             &customer,
                             &mca,
                             &connector_data,
@@ -1426,7 +1516,7 @@ where
     if should_trigger_post_processing_flows {
         complete_postprocessing_steps_if_required(
             state,
-            &platform,
+            platform.get_processor(),
             &None,
             &mca,
             &connector,
@@ -4050,12 +4140,41 @@ where
 }
 
 #[cfg(feature = "v1")]
+pub struct ConnectorServiceIntermediateState<F, RouterDReq> {
+    pub router_data: RouterData<F, RouterDReq, router_types::PaymentsResponseData>,
+    pub merchant_connector_account: helpers::MerchantConnectorAccountType,
+    pub connector_request: Option<services::Request>,
+    pub should_continue_further: bool,
+    pub connector: api::ConnectorData,
+    pub gateway_context: gateway_context::RouterGatewayContext,
+    pub req_state: ReqState,
+    pub call_connector_action: CallConnectorAction,
+    pub header_payload: HeaderPayload,
+    pub frm_suggestion: Option<storage_enums::FrmSuggestion>,
+}
+
+#[cfg(feature = "v2")]
+pub struct ConnectorServiceIntermediateState<F, RouterDReq> {
+    pub router_data: RouterData<F, RouterDReq, router_types::PaymentsResponseData>,
+    pub merchant_connector_account_type_details: domain::MerchantConnectorAccountTypeDetails,
+    pub connector_request: Option<services::Request>,
+    pub should_continue_further: bool,
+    pub connector: api::ConnectorData,
+    pub gateway_context: gateway_context::RouterGatewayContext,
+    pub req_state: ReqState,
+    pub call_connector_action: CallConnectorAction,
+    pub header_payload: HeaderPayload,
+    pub frm_suggestion: Option<storage_enums::FrmSuggestion>,
+}
+
+#[cfg(feature = "v1")]
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::type_complexity)]
 #[instrument(skip_all)]
 pub async fn call_connector_service<F, RouterDReq, ApiRequest, D>(
     state: &SessionState,
     req_state: ReqState,
-    platform: &domain::Platform,
+    processor: &domain::Processor,
     connector: api::ConnectorData,
     operation: &BoxedOperation<'_, F, ApiRequest, D>,
     payment_data: &mut D,
@@ -4065,16 +4184,14 @@ pub async fn call_connector_service<F, RouterDReq, ApiRequest, D>(
     schedule_time: Option<time::PrimitiveDateTime>,
     header_payload: HeaderPayload,
     frm_suggestion: Option<storage_enums::FrmSuggestion>,
-    business_profile: &domain::Profile,
     is_retry_payment: bool,
-    return_raw_connector_response: Option<bool>,
     merchant_connector_account: helpers::MerchantConnectorAccountType,
     mut router_data: RouterData<F, RouterDReq, router_types::PaymentsResponseData>,
     tokenization_action: TokenizationAction,
     context: gateway_context::RouterGatewayContext,
 ) -> RouterResult<(
-    RouterData<F, RouterDReq, router_types::PaymentsResponseData>,
-    helpers::MerchantConnectorAccountType,
+    Option<storage::CustomerUpdate>,
+    ConnectorServiceIntermediateState<F, RouterDReq>,
 )>
 where
     F: Send + Clone + Sync,
@@ -4093,7 +4210,7 @@ where
         .add_access_token(
             state,
             &connector,
-            platform,
+            processor,
             payment_data.get_creds_identifier(),
             &context,
         )
@@ -4138,7 +4255,7 @@ where
     let updated_customer = call_create_connector_customer_if_required(
         state,
         customer,
-        platform,
+        processor,
         &merchant_connector_account,
         payment_data,
         router_data.access_token.as_ref(),
@@ -4323,29 +4440,69 @@ where
             .ok();
     }
 
-    // Update customer information at provider level and payment trackers in parallel
-    // Since the request is already built in the previous step,
-    // there should be no error in request construction from hyperswitch end
-    let ((), (_, new_payment_data)) = tokio::try_join!(
-        operation.to_domain()?.update_customer(
-            state,
-            platform.get_provider(),
-            customer.clone(),
-            updated_customer.clone(),
-        ),
-        operation.to_update_tracker()?.update_trackers(
-            state,
+    Ok((
+        updated_customer,
+        ConnectorServiceIntermediateState {
+            router_data,
+            merchant_connector_account,
+            connector_request,
+            should_continue_further,
+            connector,
+            gateway_context: context,
             req_state,
-            platform.get_processor(),
+            call_connector_action,
+            header_payload,
+            frm_suggestion,
+        },
+    ))
+}
+
+#[cfg(feature = "v1")]
+#[allow(clippy::too_many_arguments)]
+#[instrument(skip_all)]
+pub async fn complete_connector_service<F, RouterDReq, ApiRequest, D>(
+    state: &SessionState,
+    processor: &domain::Processor,
+    operation: &BoxedOperation<'_, F, ApiRequest, D>,
+    payment_data: &mut D,
+    customer: &Option<domain::Customer>,
+    business_profile: &domain::Profile,
+    return_raw_connector_response: Option<bool>,
+    call_connector_service_response: ConnectorServiceIntermediateState<F, RouterDReq>,
+) -> RouterResult<(
+    RouterData<F, RouterDReq, router_types::PaymentsResponseData>,
+    helpers::MerchantConnectorAccountType,
+)>
+where
+    F: Send + Clone + Sync,
+    RouterDReq: Send + Sync,
+
+    // To create connector flow specific interface data
+    D: OperationSessionGetters<F> + OperationSessionSetters<F> + Send + Sync + Clone,
+    D: ConstructFlowSpecificData<F, RouterDReq, router_types::PaymentsResponseData>,
+    RouterData<F, RouterDReq, router_types::PaymentsResponseData>: Feature<F, RouterDReq> + Send,
+    // To construct connector flow specific api
+    dyn api::Connector: services::api::ConnectorIntegration<F, RouterDReq, router_types::PaymentsResponseData>
+        + Send
+        + Sync,
+{
+    // Update payment trackers
+    let (_, new_payment_data) = operation
+        .to_update_tracker()?
+        .update_trackers(
+            state,
+            call_connector_service_response.req_state,
+            processor,
             payment_data.clone(),
             customer.clone(),
-            frm_suggestion,
-            header_payload.clone(),
+            call_connector_service_response.frm_suggestion,
+            call_connector_service_response.header_payload.clone(),
         )
-    )?;
+        .await?;
     *payment_data = new_payment_data;
 
-    let router_data = if should_continue_further {
+    let mut router_data = call_connector_service_response.router_data;
+    let router_data = if call_connector_service_response.should_continue_further {
         // The status of payment_attempt and intent will be updated in the previous step
         // update this in router_data.
         // This is added because few connector integrations do not update the status,
@@ -4354,20 +4511,23 @@ where
         router_data
             .decide_flows(
                 state,
-                &connector,
-                call_connector_action,
-                connector_request,
+                &call_connector_service_response.connector,
+                call_connector_service_response.call_connector_action,
+                call_connector_service_response.connector_request,
                 business_profile,
-                header_payload.clone(),
+                call_connector_service_response.header_payload.clone(),
                 return_raw_connector_response,
-                context,
+                call_connector_service_response.gateway_context,
             )
             .await
     } else {
         Ok(router_data)
     }?;
 
-    Ok((router_data, merchant_connector_account))
+    Ok((
+        router_data,
+        call_connector_service_response.merchant_connector_account,
+    ))
 }
 
 #[cfg(feature = "v1")]
@@ -4501,7 +4661,7 @@ where
         .construct_router_data(
             state,
             connector.connector.id(),
-            platform,
+            platform.get_processor(),
             customer,
             &merchant_connector_account,
             merchant_recipient_data,
@@ -4520,11 +4680,12 @@ where
 
 #[cfg(feature = "v1")]
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::type_complexity)]
 #[instrument(skip_all)]
 pub async fn decide_unified_connector_service_call<'a, F, RouterDReq, ApiRequest, D>(
     state: &'a SessionState,
     req_state: ReqState,
-    platform: &'a domain::Platform,
+    processor: &'a domain::Processor,
     connector: api::ConnectorData,
     operation: &'a BoxedOperation<'a, F, ApiRequest, D>,
     payment_data: &'a mut D,
@@ -4537,13 +4698,12 @@ pub async fn decide_unified_connector_service_call<'a, F, RouterDReq, ApiRequest
     frm_suggestion: Option<storage_enums::FrmSuggestion>,
     business_profile: &'a domain::Profile,
     is_retry_payment: bool,
-    all_keys_required: Option<bool>,
     merchant_connector_account: helpers::MerchantConnectorAccountType,
     router_data: RouterData<F, RouterDReq, router_types::PaymentsResponseData>,
     tokenization_action: TokenizationAction,
 ) -> RouterResult<(
-    RouterData<F, RouterDReq, router_types::PaymentsResponseData>,
-    helpers::MerchantConnectorAccountType,
+    Option<storage::CustomerUpdate>,
+    ConnectorServiceIntermediateState<F, RouterDReq>,
 )>
 where
     F: Send + Clone + Sync + Debug + 'static,
@@ -4563,7 +4723,7 @@ where
 
     let (execution_path, updated_state) = should_call_unified_connector_service(
         state,
-        platform,
+        processor,
         &router_data,
         previous_gateway,
         call_connector_action.clone(),
@@ -4585,7 +4745,7 @@ where
 
     let gateway_context = gateway_context::RouterGatewayContext {
         creds_identifier: payment_data.get_creds_identifier().map(|id| id.to_string()),
-        platform: platform.clone(),
+        processor: processor.clone(),
         header_payload: header_payload.clone(),
         lineage_ids,
         merchant_connector_account: merchant_connector_account.clone(),
@@ -4597,7 +4757,7 @@ where
     call_connector_service(
         &updated_state,
         req_state,
-        platform,
+        processor,
         connector,
         operation,
         payment_data,
@@ -4607,9 +4767,7 @@ where
         schedule_time,
         header_payload,
         frm_suggestion,
-        business_profile,
         is_retry_payment,
-        all_keys_required,
         merchant_connector_account,
         router_data,
         tokenization_action,
@@ -4634,11 +4792,12 @@ where
 
 #[cfg(feature = "v2")]
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::type_complexity)]
 #[instrument(skip_all)]
 pub async fn call_connector_service<F, RouterDReq, ApiRequest, D>(
     state: &SessionState,
     req_state: ReqState,
-    platform: &domain::Platform,
+    processor: &domain::Processor,
     connector: api::ConnectorData,
     operation: &BoxedOperation<'_, F, ApiRequest, D>,
     payment_data: &mut D,
@@ -4653,10 +4812,9 @@ pub async fn call_connector_service<F, RouterDReq, ApiRequest, D>(
     return_raw_connector_response: Option<bool>,
     merchant_connector_account_type_details: domain::MerchantConnectorAccountTypeDetails,
     mut router_data: RouterData<F, RouterDReq, router_types::PaymentsResponseData>,
-    updated_customer: Option<storage::CustomerUpdate>,
     tokenization_action: TokenizationAction,
     gateway_context: gateway_context::RouterGatewayContext,
-) -> RouterResult<RouterData<F, RouterDReq, router_types::PaymentsResponseData>>
+) -> RouterResult<ConnectorServiceIntermediateState<F, RouterDReq>>
 where
     F: Send + Clone + Sync,
     RouterDReq: Send + Sync,
@@ -4674,7 +4832,7 @@ where
         .add_access_token(
             state,
             &connector,
-            platform,
+            processor,
             payment_data.get_creds_identifier(),
             &gateway_context,
         )
@@ -4737,29 +4895,66 @@ where
         None => (None, false),
     };
 
-    // Update customer information at provider level and payment trackers in parallel
-    // Since the request is already built in the previous step,
-    // there should be no error in request construction from hyperswitch end
-    let ((), (_, new_payment_data)) = tokio::try_join!(
-        operation.to_domain()?.update_customer(
+    Ok(ConnectorServiceIntermediateState {
+        router_data,
+        merchant_connector_account_type_details,
+        connector_request,
+        should_continue_further,
+        connector,
+        gateway_context,
+        req_state,
+        call_connector_action,
+        header_payload,
+        frm_suggestion,
+    })
+}
+
+#[cfg(feature = "v2")]
+#[allow(clippy::too_many_arguments)]
+#[instrument(skip_all)]
+pub async fn complete_connector_service<F, RouterDReq, ApiRequest, D>(
+    state: &SessionState,
+    processor: &domain::Processor,
+    operation: &BoxedOperation<'_, F, ApiRequest, D>,
+    payment_data: &mut D,
+    customer: &Option<domain::Customer>,
+    business_profile: &domain::Profile,
+    return_raw_connector_response: Option<bool>,
+    intermediate_state: ConnectorServiceIntermediateState<F, RouterDReq>,
+) -> RouterResult<(
+    RouterData<F, RouterDReq, router_types::PaymentsResponseData>,
+    domain::MerchantConnectorAccountTypeDetails,
+)>
+where
+    F: Send + Clone + Sync,
+    RouterDReq: Send + Sync,
+
+    // To create connector flow specific interface data
+    D: OperationSessionGetters<F> + OperationSessionSetters<F> + Send + Sync + Clone,
+    D: ConstructFlowSpecificData<F, RouterDReq, router_types::PaymentsResponseData>,
+    RouterData<F, RouterDReq, router_types::PaymentsResponseData>: Feature<F, RouterDReq> + Send,
+    // To construct connector flow specific api
+    dyn api::Connector: services::api::ConnectorIntegration<F, RouterDReq, router_types::PaymentsResponseData>
+        + Send
+        + Sync,
+{
+    // Update payment trackers
+    let (_, new_payment_data) = operation
+        .to_update_tracker()?
+        .update_trackers(
             state,
-            platform.get_provider(),
-            customer.clone(),
-            updated_customer.clone(),
-        ),
-        operation.to_update_tracker()?.update_trackers(
-            state,
-            req_state,
-            platform.get_processor(),
+            intermediate_state.req_state,
+            processor,
             payment_data.clone(),
             customer.clone(),
-            frm_suggestion,
-            header_payload.clone(),
+            intermediate_state.frm_suggestion,
+            intermediate_state.header_payload.clone(),
         )
-    )?;
+        .await?;
     *payment_data = new_payment_data;
 
-    let router_data = if should_continue_further {
+    let mut router_data = intermediate_state.router_data;
+    let router_data = if intermediate_state.should_continue_further {
         // The status of payment_attempt and intent will be updated in the previous step
         // update this in router_data.
         // This is added because few connector integrations do not update the status,
@@ -4769,20 +4964,23 @@ where
         router_data
             .decide_flows(
                 state,
-                &connector,
-                call_connector_action,
-                connector_request,
+                &intermediate_state.connector,
+                intermediate_state.call_connector_action,
+                intermediate_state.connector_request,
                 business_profile,
-                header_payload.clone(),
+                intermediate_state.header_payload.clone(),
                 return_raw_connector_response,
-                gateway_context,
+                intermediate_state.gateway_context,
             )
             .await
     } else {
         Ok(router_data)
     }?;
 
-    Ok(router_data)
+    Ok((
+        router_data,
+        intermediate_state.merchant_connector_account_type_details,
+    ))
 }
 
 #[cfg(feature = "v2")]
@@ -4841,7 +5039,7 @@ where
     let updated_customer = call_create_connector_customer_if_required(
         state,
         customer,
-        platform,
+        platform.get_processor(),
         &merchant_connector_account_type_details,
         payment_data,
     )
@@ -4851,7 +5049,7 @@ where
         .construct_router_data(
             state,
             connector.connector.id(),
-            platform,
+            platform.get_processor(),
             customer,
             &merchant_connector_account_type_details,
             None,
@@ -5010,7 +5208,7 @@ where
         .construct_router_data(
             state,
             connector.connector.id(),
-            platform,
+            platform.get_processor(),
             &None,
             &merchant_connector_account,
             None,
@@ -5053,7 +5251,7 @@ where
         .construct_router_data(
             state,
             connector.connector.id(),
-            platform,
+            platform.get_processor(),
             &None,
             &merchant_connector_account_type_details,
             None,
@@ -5067,7 +5265,7 @@ where
     // do order creation
     let (execution_path, updated_state) = should_call_unified_connector_service(
         state,
-        platform,
+        platform.get_processor(),
         &router_data,
         previous_gateway,
         call_connector_action.clone(),
@@ -5089,7 +5287,7 @@ where
 
     let gateway_context = gateway_context::RouterGatewayContext {
         creds_identifier: payment_data.get_creds_identifier().map(|id| id.to_string()),
-        platform: platform.clone(),
+        processor: platform.get_processor().clone(),
         header_payload: header_payload.clone(),
         lineage_ids,
         merchant_connector_account: merchant_connector_account_type_details.clone(),
@@ -5157,7 +5355,7 @@ where
 pub async fn decide_unified_connector_service_call<F, RouterDReq, ApiRequest, D>(
     state: &SessionState,
     req_state: ReqState,
-    platform: &domain::Platform,
+    processor: &domain::Processor,
     connector: api::ConnectorData,
     operation: &BoxedOperation<'_, F, ApiRequest, D>,
     payment_data: &mut D,
@@ -5172,9 +5370,8 @@ pub async fn decide_unified_connector_service_call<F, RouterDReq, ApiRequest, D>
     return_raw_connector_response: Option<bool>,
     merchant_connector_account_type_details: domain::MerchantConnectorAccountTypeDetails,
     mut router_data: RouterData<F, RouterDReq, router_types::PaymentsResponseData>,
-    updated_customer: Option<storage::CustomerUpdate>,
     tokenization_action: TokenizationAction,
-) -> RouterResult<RouterData<F, RouterDReq, router_types::PaymentsResponseData>>
+) -> RouterResult<ConnectorServiceIntermediateState<F, RouterDReq>>
 where
     F: Send + Clone + Sync,
     RouterDReq: Send + Sync,
@@ -5193,7 +5390,7 @@ where
 
         let (execution_path, updated_state) = should_call_unified_connector_service(
             state,
-            platform,
+            processor,
             &router_data,
             previous_gateway,
             call_connector_action.clone(),
@@ -5214,7 +5411,7 @@ where
 
         let gateway_context = gateway_context::RouterGatewayContext {
             creds_identifier: payment_data.get_creds_identifier().map(|id| id.to_string()),
-            platform: platform.clone(),
+            processor: processor.clone(),
             header_payload: header_payload.clone(),
             lineage_ids,
             merchant_connector_account: merchant_connector_account_type_details.clone(),
@@ -5224,7 +5421,7 @@ where
         call_connector_service(
             &updated_state,
             req_state,
-            platform,
+            processor,
             connector,
             operation,
             payment_data,
@@ -5239,7 +5436,6 @@ where
             return_raw_connector_response,
             merchant_connector_account_type_details,
             router_data,
-            updated_customer,
             tokenization_action,
             gateway_context,
         )
@@ -5316,7 +5512,7 @@ where
                 lineage_ids,
                 merchant_connector_account_type_details.clone(),
                 external_vault_merchant_connector_account_type_details.clone(),
-                platform,
+                platform.get_processor(),
                 ExecutionMode::Primary, //UCS is called in primary mode
                 merchant_order_reference_id,
             )
@@ -5388,7 +5584,7 @@ where
         .construct_router_data(
             state,
             connector.connector.id(),
-            platform,
+            platform.get_processor(),
             customer,
             &merchant_connector_account,
             merchant_recipient_data,
@@ -5400,7 +5596,7 @@ where
 
     let (execution_path, updated_state) = should_call_unified_connector_service(
         state,
-        platform,
+        platform.get_processor(),
         &router_data,
         None,
         call_connector_action.clone(),
@@ -5422,7 +5618,7 @@ where
 
     let gateway_context = gateway_context::RouterGatewayContext {
         creds_identifier: payment_data.get_creds_identifier().map(|id| id.to_string()),
-        platform: platform.clone(),
+        processor: platform.get_processor().clone(),
         header_payload: header_payload.clone(),
         lineage_ids,
         merchant_connector_account: merchant_connector_account.clone(),
@@ -5437,7 +5633,7 @@ where
         .add_access_token(
             &updated_state,
             &connector,
-            platform,
+            platform.get_processor(),
             payment_data.get_creds_identifier(),
             &gateway_context,
         )
@@ -5582,7 +5778,7 @@ where
         ));
     let profile_id = payment_data.get_payment_intent().profile_id.clone();
     let default_gateway_context = gateway_context::RouterGatewayContext::direct(
-        platform.clone(),
+        platform.get_processor().clone(),
         merchant_connector_account.clone(),
         payment_data.get_payment_intent().merchant_id.clone(),
         profile_id,
@@ -5597,7 +5793,7 @@ where
         .construct_router_data(
             state,
             connector.connector.id(),
-            platform,
+            platform.get_processor(),
             &None,
             &merchant_connector_account,
             None,
@@ -5609,7 +5805,7 @@ where
         .add_access_token(
             state,
             &connector,
-            platform,
+            platform.get_processor(),
             payment_data.get_creds_identifier(),
             &default_gateway_context,
         )
@@ -5717,7 +5913,7 @@ where
         .construct_router_data(
             state,
             connector.connector.id(),
-            platform,
+            platform.get_processor(),
             &None,
             &merchant_connector_account,
             None,
@@ -5765,7 +5961,7 @@ where
         .await?;
 
     let gateway_context = gateway_context::RouterGatewayContext::direct(
-        platform.clone(),
+        platform.get_processor().clone(),
         merchant_connector_account.clone(),
         business_profile.merchant_id.clone(),
         business_profile.get_id().clone(),
@@ -6321,7 +6517,7 @@ where
             .construct_router_data(
                 state,
                 connector_id,
-                platform,
+                platform.get_processor(),
                 customer,
                 &merchant_connector_account,
                 None,
@@ -6329,7 +6525,7 @@ where
             )
             .await?;
         let gateway_context = gateway_context::RouterGatewayContext::direct(
-            platform.clone(),
+            platform.get_processor().clone(),
             merchant_connector_account.clone(),
             business_profile.merchant_id.clone(),
             business_profile.get_id().clone(),
@@ -6452,7 +6648,7 @@ where
             .construct_router_data(
                 state,
                 connector_id,
-                platform,
+                platform.get_processor(),
                 customer,
                 &merchant_connector_account,
                 None,
@@ -6560,7 +6756,7 @@ where
 {
     let (execution_path, updated_state) = should_call_unified_connector_service(
         state,
-        platform,
+        platform.get_processor(),
         &router_data,
         None, // No previous gateway information required for session flow
         call_connector_action.clone(),
@@ -6582,7 +6778,7 @@ where
 
     let gateway_context = gateway_context::RouterGatewayContext {
         creds_identifier,
-        platform: platform.clone(),
+        processor: platform.get_processor().clone(),
         header_payload: header_payload.clone(),
         lineage_ids,
         merchant_connector_account: merchant_connector_account.clone(),
@@ -6777,7 +6973,7 @@ pub fn validate_customer_details_for_click_to_pay(
 pub async fn call_create_connector_customer_if_required<F, Req, D>(
     state: &SessionState,
     customer: &Option<domain::Customer>,
-    platform: &domain::Platform,
+    processor: &domain::Processor,
     merchant_connector_account: &helpers::MerchantConnectorAccountType,
     payment_data: &mut D,
     access_token: Option<&AccessToken>,
@@ -6850,7 +7046,7 @@ where
                     .construct_router_data(
                         state,
                         connector.connector.id(),
-                        platform,
+                        processor,
                         customer,
                         merchant_connector_account,
                         None,
@@ -6891,7 +7087,7 @@ where
 pub async fn call_create_connector_customer_if_required<F, Req, D>(
     state: &SessionState,
     customer: &Option<domain::Customer>,
-    platform: &domain::Platform,
+    processor: &domain::Processor,
     merchant_connector_account: &domain::MerchantConnectorAccountTypeDetails,
     payment_data: &mut D,
 ) -> RouterResult<Option<storage::CustomerUpdate>>
@@ -6912,7 +7108,7 @@ where
 
     let profile_id = payment_data.get_payment_intent().profile_id.clone();
     let default_gateway_context = gateway_context::RouterGatewayContext::direct(
-        platform.clone(),
+        processor.clone(),
         merchant_connector_account.clone(),
         payment_data.get_payment_intent().merchant_id.clone(),
         profile_id,
@@ -6941,7 +7137,7 @@ where
                     .construct_router_data(
                         state,
                         connector.connector.id(),
-                        platform,
+                        processor,
                         customer,
                         merchant_connector_account,
                         None,
@@ -7245,7 +7441,7 @@ where
 #[allow(clippy::too_many_arguments)]
 async fn complete_postprocessing_steps_if_required<F, Q, RouterDReq, D>(
     state: &SessionState,
-    platform: &domain::Platform,
+    processor: &domain::Processor,
     customer: &Option<domain::Customer>,
     merchant_conn_account: &helpers::MerchantConnectorAccountType,
     connector: &api::ConnectorData,
@@ -7267,7 +7463,7 @@ where
         .construct_router_data(
             state,
             connector.connector.id(),
-            platform,
+            processor,
             customer,
             merchant_conn_account,
             None,
