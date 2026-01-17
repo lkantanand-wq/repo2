@@ -170,6 +170,7 @@ pub struct Settings<S: SecretState> {
     pub open_router: OpenRouter,
     #[cfg(feature = "v2")]
     pub revenue_recovery: revenue_recovery::RevenueRecoverySettings,
+    pub merchant_advice_codes: MerchantAdviceCodesConfig,
     pub clone_connector_allowlist: Option<CloneConnectorAllowlistConfig>,
     pub merchant_id_auth: MerchantIdAuthSettings,
     pub preprocessing_flow_config: Option<PreProcessingFlowConfig>,
@@ -1028,6 +1029,80 @@ pub struct UserAuthMethodSettings {
 pub struct NetworkTokenizationSupportedConnectors {
     #[serde(deserialize_with = "deserialize_hashset")]
     pub connector_list: HashSet<enums::Connector>,
+}
+
+/// Configuration structure for individual merchant advice code
+#[derive(Debug, Deserialize, Clone)]
+pub struct MerchantAdviceCodeConfig {
+    pub recommended_action: common_enums::RecommendedAction,
+    pub description: Option<String>,
+}
+
+/// Individual code entry in TOML array
+#[derive(Debug, Deserialize)]
+struct MerchantAdviceCodeEntry {
+    code: String,
+    description: Option<String>,
+    recommended_action: common_enums::RecommendedAction,
+}
+
+/// Network section with name and codes
+#[derive(Debug, Deserialize)]
+struct NetworkAdviceCodes {
+    network: String,
+    codes: Vec<MerchantAdviceCodeEntry>,
+}
+
+/// Wrapper for merchant advice code configurations
+#[derive(Debug, Clone, Default)]
+pub struct MerchantAdviceCodesConfig {
+    data: HashMap<String, MerchantAdviceCodeConfig>,
+}
+
+impl<'de> Deserialize<'de> for MerchantAdviceCodesConfig {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        // Deserialize as HashMap of section key -> NetworkAdviceCodes
+        let network_sections: HashMap<String, NetworkAdviceCodes> =
+            HashMap::deserialize(deserializer)?;
+
+        // Flatten into lookup map with composite keys using the network field
+        let data = network_sections
+            .into_iter()
+            .flat_map(|(_, network_data)| {
+                network_data.codes.into_iter().map(move |entry| {
+                    let key = Self::create_lookup_key(&network_data.network, &entry.code);
+                    let config = MerchantAdviceCodeConfig {
+                        recommended_action: entry.recommended_action,
+                        description: entry.description,
+                    };
+                    (key, config)
+                })
+            })
+            .collect();
+
+        Ok(Self { data })
+    }
+}
+
+impl MerchantAdviceCodesConfig {
+    /// Get merchant advice code configuration for a specific network and advice code
+    pub fn get_config(
+        &self,
+        network: &str,
+        advice_code: &str,
+    ) -> Option<&MerchantAdviceCodeConfig> {
+        let key = Self::create_lookup_key(network, advice_code);
+        self.data.get(&key)
+    }
+
+    /// Creates a lookup key for merchant advice codes with network and code
+    /// Returns format: "Network:{network}|MerchantAdviceCode:{code:0>2}"
+    fn create_lookup_key(network: &str, advice_code: &str) -> String {
+        format!("Network:{}|MerchantAdviceCode:{:0>2}", network, advice_code)
+    }
 }
 
 impl Settings<SecuredSecret> {
